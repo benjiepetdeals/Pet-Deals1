@@ -84,7 +84,7 @@ GOOGLE_VERIFY = "3RZe55cn4jPLtw8LeeHh4Rt-gvRq-KO5faeuLsO6hsY"
 
 # Follow buttons on the website. To add Telegram, use your public channel link.
 FOLLOW_LINKS = {
-    # "Telegram": "https://t.me/YOUR_CHANNEL",
+    "Telegram": "https://t.me/DailyPetSteals",
     "Pinterest": "https://www.pinterest.com/BenjiePetDeals/",
     "Bluesky": "https://bsky.app/profile/benjiepetdeals.bsky.social",
 }
