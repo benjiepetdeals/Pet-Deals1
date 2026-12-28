@@ -1,0 +1,399 @@
+import json
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+import requests
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import bot
+
+NOW = datetime(2026, 1, 2, 12, tzinfo=timezone.utc)
+A, B = "B0ABCDEFG1", "B0ABCDEFG2"
+
+
+def deal(asin=A, title="Dog bed $20", **extra):
+    return {"asin": asin, "title": title, "price_text": "$20", "amazon_url": bot.affiliate_url(asin),
+            "source": "test", "timestamp": NOW.isoformat(), **extra}
+
+
+def reply(status=200, body=None, headers=None):
+    return SimpleNamespace(status_code=status, ok=status < 400, headers=headers or {}, json=lambda: body or {})
+
+
+@pytest.fixture(autouse=True)
+def sandbox(tmp_path, monkeypatch):
+    monkeypatch.setattr(bot, "DEALS_FILE", tmp_path / "data/deals.json")
+    monkeypatch.setattr(bot, "SITE_FILE", tmp_path / "docs/index.html")
+    monkeypatch.setattr(bot, "ROUNDUP_FILE", tmp_path / "data/roundup.json")
+    monkeypatch.setattr(bot, "FEED_FILE", tmp_path / "docs/feed.xml")
+    monkeypatch.setattr(bot, "PINS_FOLDER", tmp_path / "docs/pins")
+    monkeypatch.setattr(bot, "AMAZON_TAG", "benjie13-20")
+    monkeypatch.setattr(bot, "TELEGRAM_BOT_TOKEN", "SECRET")
+    monkeypatch.setattr(bot, "TELEGRAM_CHAT_ID", "@chan")
+    monkeypatch.setattr(bot, "BLUESKY_HANDLE", "")
+    monkeypatch.setattr(bot, "BLUESKY_APP_PASSWORD", "")
+    monkeypatch.setattr(bot.time, "sleep", lambda _: None)
+
+    def no_network(*args, **kwargs):
+        raise AssertionError("unexpected network call")
+
+    for method in ("get", "head", "post"):
+        monkeypatch.setattr(bot.requests, method, no_network)
+
+
+@pytest.mark.parametrize("text, expected", [
+    (f"https://www.amazon.com/Some-Dog-Bed/dp/{A}/ref=sr_1?tag=other-20&th=1", A),
+    (f"https://amazon.com/gp/product/{A}", A),
+    (f"https://smile.amazon.com/gp/aw/d/{A}?x=1", A),
+    (f'<a href="https://x.com/?u=https%3A%2F%2Fwww.amazon.com%2Fdp%2F{A}%3Ftag%3Dz">x</a>', A),
+    (f'<a href="https://slickdeals.net/click?x" data-aps-asin="{A}">Amazon</a>', A),
+    (f"https://www.amazon.com/dp/{A} https://www.amazon.com/dp/{B}", A),
+    ("https://www.amazon.com/s?k=dog+bed", None),
+    (f"https://www.amazon.com.evil.com/dp/{A}", None),
+    (f"https://notamazon.com/dp/{A}", None),
+    ("https://chewy.com/dp/12345", None),
+])
+def test_find_asin(text, expected):
+    assert bot.find_asin(text) == expected
+
+
+def test_affiliate_url():
+    assert bot.affiliate_url(A) == f"https://www.amazon.com/dp/{A}?tag=benjie13-20"
+
+
+def test_short_link(monkeypatch):
+    monkeypatch.setattr(bot.requests, "head", lambda url, **k: reply(
+        301, headers={"Location": f"https://www.amazon.com/dp/{A}?tag=other-20"}))
+    assert bot.find_asin("deal: https://amzn.to/3xYz") == A
+
+
+def test_short_link_never_leaves_amazon(monkeypatch):
+    calls = []
+
+    def head(url, **kwargs):
+        calls.append(url)
+        return reply(301, headers={"Location": "http://169.254.169.254/"})
+
+    monkeypatch.setattr(bot.requests, "head", head)
+    assert bot.find_asin("https://amzn.to/4evil") is None
+    assert calls == ["https://amzn.to/4evil"]
+
+
+@pytest.mark.parametrize("title, expected", [
+    ("Dog bed $1,299.99 shipped", "$1,299.99"),
+    ("Cat toys 2 for $3", "2 for $3"),
+    ("Dog coats from $12 + free S&H", "from $12"),
+    ("Kibble $10.70, 35% off", "$10.70 · 35% off"),
+    ("Dog toys $2.50+ (various)", "$2.50"),
+    ("Extra $5 off dog food", "$5 off"),
+    ("Dog food, free shipping on $35+", "See price"),
+])
+def test_price(title, expected):
+    assert bot.price_from_title(title) == expected
+
+
+@pytest.mark.parametrize("title, expected", [
+    ("Dog bed", True), ("Kittens love this", True), ("Hot dog buns", False),
+    ("Cat6 cable", False), ("Cat 6 cable", False), ("Catalog printing", False),
+    ("Hot dog costume for your dog", True),
+])
+def test_pet_filter(title, expected):
+    assert bot.is_pet_deal(title, "https://slickdeals.net/rss") is expected
+
+
+def test_pet_only_feed_needs_no_pet_word():
+    assert bot.is_pet_deal("Great kibble", bot.RSS_FEEDS[0])
+
+
+def rss(*items):
+    body = "".join(f"<item><title>{t}</title><link>{u}</link></item>" for t, u in items)
+    return f"<rss version='2.0'><channel>{body}</channel></rss>".encode()
+
+
+def test_full_run_posts_once(monkeypatch):
+    feed = rss(("Dog bed &amp;lt;big&amp;gt; $20", f"https://www.amazon.com/dp/{A}"),
+               ("Dog toy without Amazon", "https://chewy.com/1"))
+
+    def get(url, **kwargs):
+        if "reddit" in url:
+            raise requests.ConnectionError("blocked")
+        return SimpleNamespace(content=feed, raise_for_status=lambda: None)
+
+    posts = []
+    monkeypatch.setattr(bot, "ROUNDUP_HOUR_UTC", 24)
+    monkeypatch.setattr(bot.requests, "get", get)
+    monkeypatch.setattr(bot.requests, "post", lambda url, json, **k: posts.append(json) or reply())
+    bot.main()
+    bot.main()
+    assert len(posts) == 1
+    assert posts[0]["disable_web_page_preview"] is False
+    assert posts[0]["text"].count(f"/dp/{A}?tag=benjie13-20") == 1
+    assert "#ad" in posts[0]["text"]
+    saved = json.loads(bot.DEALS_FILE.read_text())
+    assert [set(d) for d in saved] == [{"asin", "title", "price_text", "amazon_url", "source", "timestamp"}]
+    page = bot.SITE_FILE.read_text()
+    assert page.count(bot.DISCLOSURE) == 2
+    assert 'rel="nofollow sponsored' in page
+
+
+def test_no_token_skips_telegram(monkeypatch):
+    monkeypatch.setattr(bot, "TELEGRAM_BOT_TOKEN", "")
+    deals = [deal()]
+    bot.post_to_telegram(deals, deals, NOW)
+    assert "telegram_pending" not in deals[0]
+
+
+def test_failed_post_is_retried_then_expires(monkeypatch, capsys):
+    def down(*args, **kwargs):
+        raise requests.ConnectionError("https://api.telegram.org/botSECRET/sendMessage")
+
+    deals = [deal()]
+    monkeypatch.setattr(bot.requests, "post", down)
+    bot.post_to_telegram(deals, deals, NOW)
+    assert "telegram_pending" in json.loads(bot.DEALS_FILE.read_text())[0]
+    assert "SECRET" not in capsys.readouterr().out
+
+    expired = [dict(deals[0])]
+    bot.post_to_telegram(expired, [], NOW + timedelta(hours=25))
+    assert "telegram_pending" not in expired[0]
+
+    monkeypatch.setattr(bot.requests, "post", lambda *a, **k: reply())
+    bot.post_to_telegram(deals, [], NOW + timedelta(minutes=30))
+    assert "telegram_pending" not in deals[0]
+
+
+def test_rate_limit_waits_and_retries(monkeypatch):
+    answers = [reply(429, {"parameters": {"retry_after": 5}}), reply()]
+    monkeypatch.setattr(bot.requests, "post", lambda *a, **k: answers.pop(0))
+    assert bot.send_to_telegram("text", "label") and not answers
+
+
+def test_post_limit_leaves_rest_pending(monkeypatch):
+    monkeypatch.setattr(bot.requests, "post", lambda *a, **k: reply())
+    deals = [deal(f"B{n:09d}") for n in range(25)]
+    bot.post_to_telegram(deals, deals, NOW)
+    assert sum("telegram_pending" in d for d in deals) == 5
+
+
+def test_history_keeps_newest_100():
+    history = [deal(f"B{n:09d}") for n in range(100)]
+    deals, new = bot.merge_deals(history, [deal(A), deal(A), deal("B000000005")])
+    assert len(deals) == 100 and deals[0]["asin"] == A and len(new) == 1
+    assert deals[-1]["asin"] == "B000000098"
+
+
+@pytest.mark.parametrize("title, expected", [
+    ("3-Ct Catnip Mice Cat Toys 2 for $3", "3-Ct Catnip Mice Cat Toys"),
+    ("[S&S, AC] $2.95: ARM & HAMMER Dog Chew Toy", "ARM & HAMMER Dog Chew Toy"),
+    ("[SnS] $8.54 or $8.09 | Greenies Dog Treats, 12 Count at Amazon", "Greenies Dog Treats, 12 Count"),
+    ("$10.70 S&S 35% off Clip Q AMZ: Nutrish Dry Dog Food, 13 lb. Bag (Rachael Ray", "Nutrish Dry Dog Food, 13 lb. Bag"),
+    ("Senior Wet Dog Food (3 of Each Flavor)~$12.31 After Coupon", "Senior Wet Dog Food (3 of Each Flavor)"),
+    ("$5", "$5"),
+])
+def test_product_name(title, expected):
+    assert bot.product_name(title) == expected
+
+
+def test_pinterest_feed():
+    bot.write_pinterest_feed([deal(A, "Dog bed & <mat> $20"), deal(B)])
+    items = bot.ET.parse(bot.FEED_FILE).findall("channel/item")
+    assert [i.findtext("guid") for i in items] == [A, B]
+    assert items[0].findtext("title") == "Dog bed & <mat>"
+    assert items[0].findtext("link") == f"{bot.SITE_URL}?deal={A}#{A}"
+    assert items[0].find("enclosure").get("url") == f"{bot.SITE_URL}pins/{A}.png"
+    assert "#ad" in items[0].findtext("description") and "$" not in items[0].findtext("description")
+
+    bot.write_pinterest_feed([deal(B)])  # A dropped out of the 100
+    assert [p.stem for p in bot.PINS_FOLDER.iterdir()] == [B]
+
+
+def test_long_names_fit_on_a_pin():
+    bot.write_pinterest_feed([deal(A, "Extraordinarily " * 12), deal(B, "W" * 200)])
+
+
+def test_pinterest_verification_survives_rebuilds(monkeypatch):
+    monkeypatch.setattr(bot, "PINTEREST_VERIFY", "")
+    bot.write_site([])
+    assert "p:domain_verify" not in bot.SITE_FILE.read_text()
+    monkeypatch.setattr(bot, "PINTEREST_VERIFY", "abc123")
+    bot.write_site([])
+    assert '<meta name="p:domain_verify" content="abc123">' in bot.SITE_FILE.read_text()
+
+
+def test_damaged_history_is_not_overwritten():
+    bot.write_file(bot.DEALS_FILE, "{broken")
+    with pytest.raises(ValueError):
+        bot.main()
+    assert bot.DEALS_FILE.read_text() == "{broken"
+
+
+def test_titles_are_escaped():
+    nasty = deal(title="<script>alert(1)</script> & $5")
+    bot.write_site([nasty])
+    assert "<script>" not in bot.SITE_FILE.read_text()
+    assert "<script>" not in bot.telegram_message(nasty)
+
+
+@pytest.fixture
+def bluesky(monkeypatch):
+    """A fake Bluesky server. Set status[method] to make a call fail."""
+    monkeypatch.setattr(bot, "BLUESKY_HANDLE", "@benjie")
+    monkeypatch.setattr(bot, "BLUESKY_APP_PASSWORD", "APP-SECRET")
+    server = SimpleNamespace(calls=[], status={})
+    bodies = {"createSession": {"accessJwt": "JWT", "did": "did:plc:me"}, "uploadBlob": {"blob": {"$type": "blob"}}}
+
+    def post(url, **kwargs):
+        method = url.rsplit(".", 1)[1]
+        server.calls.append((method, kwargs))
+        status = server.status.get(method, 200)
+        answer = reply(status, bodies.get(method))
+        answer.text = "error"
+        answer.raise_for_status = lambda: None
+        return answer
+
+    monkeypatch.setattr(bot.requests, "post", post)
+    return server
+
+
+def test_bluesky_post(bluesky):
+    deals = [deal()]
+    bot.write_pinterest_feed(deals)
+    bot.post_to_bluesky(deals, deals, NOW)
+    (_, login), (_, upload), (_, create) = bluesky.calls
+    assert login["json"]["identifier"] == "benjie.bsky.social"
+    assert upload["data"].startswith(b"\x89PNG")
+    record = create["json"]["record"]
+    assert create["json"]["repo"] == "did:plc:me" and create["headers"]["Authorization"] == "Bearer JWT"
+    assert record["createdAt"] == "2026-01-02T12:00:00Z"
+    assert record["embed"]["external"]["uri"] == bot.affiliate_url(A) and record["embed"]["external"]["thumb"]
+    assert "bluesky_pending" not in json.loads(bot.DEALS_FILE.read_text())[0]
+
+
+@pytest.mark.parametrize("title", ["Dog bed $20", "Café #ad 🐶 View Deal on Amazon toy $5", "Very long dog toy 🐾 " * 30])
+def test_bluesky_text(title):
+    record = bot.bluesky_record(deal(title=title), NOW)
+    raw = record["text"].encode()
+    marked = [raw[f["index"]["byteStart"]:f["index"]["byteEnd"]].decode() for f in record["facets"]]
+    assert marked == ["View Deal on Amazon", "#ad"]
+    assert len(record["text"]) <= 300 and record["text"].endswith(f"#ad {bot.DISCLOSURE}")
+
+
+def test_bluesky_posts_without_a_picture(bluesky):
+    deals = [deal()]  # no Pin image was drawn
+    bot.post_to_bluesky(deals, deals, NOW)
+    assert "thumb" not in bluesky.calls[-1][1]["json"]["record"]["embed"]["external"]
+
+
+def test_bluesky_failures_are_retried(bluesky, capsys):
+    deals = [deal()]
+    bluesky.status["createSession"] = 401
+    bot.post_to_bluesky(deals, deals, NOW)
+    assert "bluesky_pending" in json.loads(bot.DEALS_FILE.read_text())[0]
+    bluesky.status = {"createRecord": 500}
+    bot.post_to_bluesky(deals, [], NOW)
+    assert "bluesky_pending" in deals[0]
+    assert "telegram_pending" not in deals[0]
+    bluesky.status = {}
+    bot.post_to_bluesky(deals, [], NOW)
+    assert "bluesky_pending" not in deals[0]
+    assert "APP-SECRET" not in capsys.readouterr().out
+
+
+def test_bluesky_limit_and_old_deals_are_not_posted(bluesky):
+    old, new = [deal(A)], [deal(f"B{n:09d}") for n in range(7)]
+    bot.post_to_bluesky(new + old, new, NOW)
+    assert [m for m, _ in bluesky.calls].count("createRecord") == 5
+    assert sum("bluesky_pending" in d for d in new) == 2 and "bluesky_pending" not in old[0]
+
+
+def test_no_bluesky_secrets_skips():
+    deals = [deal()]
+    bot.post_to_bluesky(deals, deals, NOW)
+    assert "bluesky_pending" not in deals[0]
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("Puppies love this", {"Dog"}), ("Catnip mice", {"Cat"}), ("Dog and cat brush", {"Dog", "Cat"}),
+    ("Heated pet bed", {"Dog", "Cat"}), ("Aquarium filter", set()),
+])
+def test_animals_in(text, expected):
+    assert bot.animals_in(text) == expected
+
+
+def test_dog_and_cat_pages_and_sitemap():
+    bot.write_site([deal(A, "Dog bed"), deal(B, "Cat tree")])
+    folder = bot.SITE_FILE.parent
+    index, dogs, cats = ((folder / name).read_text() for name in ("index.html", "dogs.html", "cats.html"))
+    assert A in index and B in index
+    assert A in dogs and B not in dogs
+    assert B in cats and A not in cats
+    for page in (index, dogs, cats):
+        assert page.count(bot.DISCLOSURE) == 2 and page.count("aria-current") == 2  # one in the CSS
+        assert "pinterest.com/BenjiePetDeals" in page
+    assert f'<link rel="canonical" href="{bot.SITE_URL}dogs.html">' in dogs
+    locations = [e.text for e in bot.ET.parse(folder / "sitemap.xml").iter() if e.tag.endswith("loc")]
+    assert locations == [bot.SITE_URL, bot.SITE_URL + "dogs.html", bot.SITE_URL + "cats.html"]
+
+
+def test_votes_are_read_from_the_feed():
+    feed = rss(("Dog bed", f"https://www.amazon.com/dp/{A}")).replace(
+        b"</item>", b"<description>Thumb Score: +42 </description></item>")
+    assert bot.parse_feed(feed, "https://slickdeals.net/rss", NOW)[0]["votes"] == 42
+
+
+def test_top_deals_are_recent_unused_and_most_upvoted():
+    old = deal("B000000009")
+    old["timestamp"] = (NOW - timedelta(days=4)).isoformat()
+    deals = [deal(f"B{n:09d}") for n in range(8)] + [old]
+    picks = bot.pick_top_deals(deals, {"B000000003": 50, "B000000006": 90, "B000000009": 999, "B000000001": 70},
+                               ["B000000001"], NOW)
+    assert [d["asin"] for d in picks[:2]] == ["B000000006", "B000000003"] and len(picks) == 5
+    assert not {"B000000001", "B000000009"} & {d["asin"] for d in picks}
+
+
+def test_roundup_posts_once_a_day_and_retries(bluesky, monkeypatch):
+    evening = NOW.replace(hour=18)
+    deals = [deal(f"B{n:09d}") for n in range(12)]
+    session = {"accessJwt": "JWT", "did": "did:plc:me"}
+
+    def sent():
+        names = [m for m, _ in bluesky.calls]
+        return names.count("telegram"), names.count("createRecord")
+
+    bluesky_post = bot.requests.post
+    monkeypatch.setattr(bot.requests, "post", lambda url, **k: bluesky_post(
+        "x.telegram" if "telegram.org" in url else url, **k))
+
+    bot.post_roundup(deals, {}, session, NOW)  # too early
+    assert sent() == (0, 0)
+    bluesky.status = {"createRecord": 500}
+    bot.post_roundup(deals, {}, session, evening)
+    assert sent() == (1, 1)
+    bluesky.status = {}
+    bot.post_roundup(deals, {}, session, evening)  # only Bluesky is retried
+    bot.post_roundup(deals, {}, session, evening)  # all done
+    assert sent() == (1, 2)
+    first = json.loads(bot.ROUNDUP_FILE.read_text())["picks"]
+    bot.post_roundup(deals, {}, session, evening + timedelta(days=1))
+    assert not set(first) & set(json.loads(bot.ROUNDUP_FILE.read_text())["picks"])
+    before = sent()
+    bot.post_roundup(deals, {}, session, evening + timedelta(days=2))  # 2 left: too few
+    assert sent() == before
+
+
+@pytest.mark.parametrize("title", ["Dog bed $20", "🐶 Très long nom de jouet pour chien " * 8, "W" * 200])
+def test_bluesky_roundup_text(title):
+    record = bot.bluesky_roundup([deal(f"B{n:09d}", title) for n in range(5)], NOW)
+    raw = record["text"].encode()
+    marked = [raw[f["index"]["byteStart"]:f["index"]["byteEnd"]].decode() for f in record["facets"]]
+    assert len(marked) == 6 and marked[-1] == "#ad" and all(m in record["text"] for m in marked)
+    assert len(record["text"]) <= 300 and record["text"].endswith(bot.DISCLOSURE)
+    assert record["text"].count("$20") == 5
+
+
+def test_telegram_roundup_escapes_and_fits():
+    text = bot.telegram_roundup([deal(title="<b>Dog & " + "x" * 190)] * 5)
+    assert "&lt;b&gt;Dog &amp;" in text and "#ad" in text and len(text) < 4096
