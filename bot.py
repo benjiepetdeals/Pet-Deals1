@@ -80,7 +80,7 @@ SITE_URL = "https://benjiepetdeals.github.io/Pet-Deals1/"  # must end with /
 PINTEREST_VERIFY = "d9bbe6f79af453d620f30fd1718f82f3"
 
 # Google Search Console shows a similar tag, named "google-site-verification".
-GOOGLE_VERIFY = ""
+GOOGLE_VERIFY = "3RZe55cn4jPLtw8LeeHh4Rt-gvRq-KO5faeuLsO6hsY"
 
 # Follow buttons on the website. To add Telegram, use your public channel link.
 FOLLOW_LINKS = {
