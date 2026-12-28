@@ -1,5 +1,7 @@
 import json
+import re
 import sys
+import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -267,18 +269,28 @@ def test_bluesky_post(bluesky):
     assert upload["data"].startswith(b"\x89PNG")
     record = create["json"]["record"]
     assert create["json"]["repo"] == "did:plc:me" and create["headers"]["Authorization"] == "Bearer JWT"
-    assert record["createdAt"] == "2026-01-02T12:00:00Z"
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z", record["createdAt"])
     assert record["embed"]["external"]["uri"] == bot.affiliate_url(A) and record["embed"]["external"]["thumb"]
     assert "bluesky_pending" not in json.loads(bot.DEALS_FILE.read_text())[0]
 
 
 @pytest.mark.parametrize("title", ["Dog bed $20", "Café #ad 🐶 View Deal on Amazon toy $5", "Very long dog toy 🐾 " * 30])
 def test_bluesky_text(title):
-    record = bot.bluesky_record(deal(title=title), NOW)
+    record = bot.bluesky_record(deal(title=title))
     raw = record["text"].encode()
     marked = [raw[f["index"]["byteStart"]:f["index"]["byteEnd"]].decode() for f in record["facets"]]
     assert marked == ["View Deal on Amazon", "#ad"]
     assert len(record["text"]) <= 300 and record["text"].endswith(f"#ad {bot.DISCLOSURE}")
+
+
+def test_bluesky_posts_have_different_times(bluesky, monkeypatch):
+    # Profiles hide posts that share a time.
+    real_sleep = threading.Event().wait
+    monkeypatch.setattr(bot.time, "sleep", lambda seconds: real_sleep(0.005))
+    deals = [deal(A), deal(B)]
+    bot.post_to_bluesky(deals, deals, NOW)
+    times = [call["json"]["record"]["createdAt"] for method, call in bluesky.calls if method == "createRecord"]
+    assert len(times) == 2 and times[0] < times[1]
 
 
 def test_bluesky_posts_without_a_picture(bluesky):
@@ -408,7 +420,7 @@ def test_roundup_posts_once_a_day_and_retries(bluesky, monkeypatch):
 
 @pytest.mark.parametrize("title", ["Dog bed $20", "🐶 Très long nom de jouet pour chien " * 8, "W" * 200])
 def test_bluesky_roundup_text(title):
-    record = bot.bluesky_roundup([deal(f"B{n:09d}", title) for n in range(5)], NOW)
+    record = bot.bluesky_roundup([deal(f"B{n:09d}", title) for n in range(5)])
     raw = record["text"].encode()
     marked = [raw[f["index"]["byteStart"]:f["index"]["byteEnd"]].decode() for f in record["facets"]]
     assert len(marked) == 6 and marked[-1] == "#ad" and all(m in record["text"] for m in marked)

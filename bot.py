@@ -460,7 +460,7 @@ def bluesky_login():
     return None
 
 
-def bluesky_record(deal, now, thumb=None):
+def bluesky_record(deal, thumb=None):
     """Build the post: text with a clickable link and #ad tag, plus a link card."""
     button = "View Deal on Amazon"
     ending = f"\n\n💰 {deal['price_text']}\n\n🛒 {button}\n\n#ad {DISCLOSURE}"
@@ -481,7 +481,6 @@ def bluesky_record(deal, now, thumb=None):
         "$type": "app.bsky.feed.post",
         "text": text,
         "langs": ["en"],
-        "createdAt": now.isoformat(timespec="seconds").replace("+00:00", "Z"),
         "facets": [
             facet(button, {"$type": "app.bsky.richtext.facet#link", "uri": deal["amazon_url"]}),
             facet("#ad", {"$type": "app.bsky.richtext.facet#tag", "tag": "ad"}),
@@ -490,7 +489,7 @@ def bluesky_record(deal, now, thumb=None):
     }
 
 
-def send_to_bluesky(deal, session, now):
+def send_to_bluesky(deal, session):
     """Return True when done with this deal, False to try again next run."""
     headers = {"Authorization": f"Bearer {session['accessJwt']}"}
     thumb = None
@@ -505,17 +504,19 @@ def send_to_bluesky(deal, session, now):
         thumb = response.json()["blob"]
     except Exception as error:  # a post without a picture is still useful
         warn(f"No Bluesky picture for {deal['asin']}: {type(error).__name__}")
-    return create_bluesky_post(bluesky_record(deal, now, thumb), session, deal["asin"])
+    return create_bluesky_post(bluesky_record(deal, thumb), session, deal["asin"])
 
 
 def create_bluesky_post(record, session, label):
+    # Each post needs its own time: profiles hide posts that share one.
+    sent_at = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
     try:
         response = requests.post(
             BLUESKY_API + "com.atproto.repo.createRecord",
             json={
                 "repo": session["did"],
                 "collection": "app.bsky.feed.post",
-                "record": record,
+                "record": {**record, "createdAt": sent_at},
             },
             headers={"Authorization": f"Bearer {session['accessJwt']}"},
             timeout=TIMEOUT,
@@ -542,7 +543,7 @@ def post_to_bluesky(deals, new, now):
     session = bluesky_login()
     if session:
         print("Bluesky: signed in")
-        send_pending("Bluesky", deals, lambda deal: send_to_bluesky(deal, session, now), MAX_BLUESKY_POSTS_PER_RUN)
+        send_pending("Bluesky", deals, lambda deal: send_to_bluesky(deal, session), MAX_BLUESKY_POSTS_PER_RUN)
     return session
 
 
@@ -563,7 +564,7 @@ def telegram_roundup(picks):
     )
 
 
-def bluesky_roundup(picks, now):
+def bluesky_roundup(picks):
     text, facets = f"🏆 Today's top {len(picks)} pet deals\n", []
     ending = f"\n\n#ad {DISCLOSURE}"
     room = (BLUESKY_MAX_LENGTH - len(text) - len(ending)) // len(picks)
@@ -591,7 +592,6 @@ def bluesky_roundup(picks, now):
         "$type": "app.bsky.feed.post",
         "text": text,
         "langs": ["en"],
-        "createdAt": now.isoformat(timespec="seconds").replace("+00:00", "Z"),
         "facets": facets,
         "embed": {"$type": "app.bsky.embed.external", "external": card},
     }
@@ -615,7 +615,7 @@ def post_roundup(deals, votes, session, now):
     if TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID:
         channels["Telegram"] = lambda picks: send_to_telegram(telegram_roundup(picks), "Top 5", preview=False)
     if session:
-        channels["Bluesky"] = lambda picks: create_bluesky_post(bluesky_roundup(picks, now), session, "Top 5")
+        channels["Bluesky"] = lambda picks: create_bluesky_post(bluesky_roundup(picks), session, "Top 5")
     if not channels:
         return
 
