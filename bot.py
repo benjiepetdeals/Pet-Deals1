@@ -88,6 +88,7 @@ FOLLOW_LINKS = {
     "Telegram": "https://t.me/DailyPetSteals",
     "Pinterest": "https://www.pinterest.com/BenjiePetDeals/",
     "Bluesky": "https://bsky.app/profile/benjiepetdeals.bsky.social",
+    "Facebook": "https://www.facebook.com/people/Benjies-Daily-Pet-Deals/61598382980966/",
 }
 
 DISCLOSURE = "As an Amazon Associate I earn from qualifying purchases."
@@ -103,6 +104,9 @@ ROUNDUP_SIZE = 5
 ROUNDUP_MINIMUM = 3  # skip the day if there are fewer deals than this
 ROUNDUP_MAX_AGE = timedelta(days=3)
 ROUNDUP_NOTE = "Some prices need a coupon or Subscribe & Save."
+# One guide goes out each week, on the first run after this time (15:00 UTC is 10 AM in New York).
+GUIDE_HOUR_UTC = 15
+GUIDE_EVERY = timedelta(days=7)
 
 # "or" matters: an unset GitHub Secret arrives as an empty string.
 AMAZON_TAG = (os.getenv("AMAZON_TAG") or "").strip() or "benjie13-20"
@@ -114,6 +118,7 @@ BLUESKY_APP_PASSWORD = (os.getenv("BLUESKY_APP_PASSWORD") or "").strip()
 ROOT = Path(__file__).resolve().parent
 DEALS_FILE = ROOT / "data" / "deals.json"
 ROUNDUP_FILE = ROOT / "data" / "roundup.json"
+GUIDE_POSTS_FILE = ROOT / "data" / "guide_posts.json"
 SITE_FILE = ROOT / "docs" / "index.html"
 GUIDES_FOLDER = ROOT / "guides"
 FEED_FILE = ROOT / "docs" / "feed.xml"
@@ -646,6 +651,83 @@ def post_roundup(deals, votes, session, now):
 
 
 # ---------------------------------------------------------------------------
+# WEEKLY GUIDE
+# ---------------------------------------------------------------------------
+
+
+def guide_teaser(guide):
+    return guide.get("post", guide["description"])
+
+
+def telegram_guide(guide):
+    return (
+        f"📖 <b>{html.escape(guide['title'], quote=False)}</b>\n\n{html.escape(guide_teaser(guide), quote=False)}\n\n"
+        f'🐾 <a href="{page_url(guide["file"])}">Read the guide</a>\n\n#ad {DISCLOSURE}'
+    )
+
+
+def bluesky_guide(guide):
+    url, button = page_url(guide["file"]), "Read the guide"
+    ending = f"\n\n🐾 {button}\n\n#ad {DISCLOSURE}"
+    teaser, room = guide_teaser(guide), BLUESKY_MAX_LENGTH - len(ending) - 2
+    if len(teaser) > room:
+        teaser = teaser[: room - 1].rstrip() + "…"
+    text = f"📖 {teaser}{ending}"
+
+    def facet(part, feature):
+        start = len(text[: text.rindex(part)].encode())
+        return {"index": {"byteStart": start, "byteEnd": start + len(part.encode())}, "features": [feature]}
+
+    return {
+        "$type": "app.bsky.feed.post",
+        "text": text,
+        "langs": ["en"],
+        "facets": [
+            facet(button, {"$type": "app.bsky.richtext.facet#link", "uri": url}),
+            facet("#ad", {"$type": "app.bsky.richtext.facet#tag", "tag": "ad"}),
+        ],
+        "embed": {
+            "$type": "app.bsky.embed.external",
+            "external": {"uri": url, "title": guide["title"], "description": guide["description"]},
+        },
+    }
+
+
+def post_guide(session, now):
+    """Share one guide a week on each connected channel, then start over after the last one."""
+    guides = {guide["file"]: guide for guide in load_guides()}
+    channels = {}
+    if TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID:
+        channels["Telegram"] = lambda guide: send_to_telegram(telegram_guide(guide), "guide", preview=False)
+    if session:
+        channels["Bluesky"] = lambda guide: create_bluesky_post(bluesky_guide(guide), session, "guide")
+    if not guides or not channels:
+        return
+
+    state = json.loads(GUIDE_POSTS_FILE.read_text(encoding="utf-8")) if GUIDE_POSTS_FILE.exists() else {"used": []}
+    if "date" not in state or now.date() - datetime.fromisoformat(state["date"]).date() >= GUIDE_EVERY:
+        if now.hour < GUIDE_HOUR_UTC:
+            return
+        fresh = [name for name in guides if name not in state["used"]]
+        used = state["used"] if fresh else []
+        name = (fresh or list(guides))[0]
+        state = {"date": now.date().isoformat(), "guide": name, "sent": [], "used": used + [name]}
+    guide = guides.get(state["guide"])
+
+    for channel, send in channels.items():
+        if channel in state["sent"] or not guide:
+            continue
+        # Recorded before sending, so an interrupted run never posts it twice.
+        state["sent"].append(channel)
+        write_file(GUIDE_POSTS_FILE, json.dumps(state, indent=2) + "\n")
+        if send(guide):
+            print(f"{channel}: guide posted")
+        else:
+            state["sent"].remove(channel)
+            write_file(GUIDE_POSTS_FILE, json.dumps(state, indent=2) + "\n")
+
+
+# ---------------------------------------------------------------------------
 # WEBSITE
 # ---------------------------------------------------------------------------
 
@@ -760,7 +842,7 @@ def load_guides():
         head, body = path.read_text(encoding="utf-8").split("\n\n", 1)
         guide = dict(line.split(": ", 1) for line in head.splitlines())
         guides.append({**guide, "file": f"guide-{path.name}", "body": body})
-    return guides
+    return sorted(guides, key=lambda guide: int(guide.get("order", 99)))
 
 
 def shop_button(match):
@@ -938,6 +1020,7 @@ def main():
     post_to_telegram(deals, new, now)
     session = post_to_bluesky(deals, new, now)
     post_roundup(deals, votes, session, now)
+    post_guide(session, now)
 
 
 if __name__ == "__main__":

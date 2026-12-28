@@ -106,6 +106,7 @@ The follow buttons on the website come from `FOLLOW_LINKS` in `bot.py`.
 
 - **Brands:** `BLOCKED_BRANDS` in `bot.py` are never posted. Food and treats are posted only if the title names one of the `APPROVED_FOOD_BRANDS`. Toys, beds, litter and other gear can be any brand that isn't blocked.
 - **Guides:** each file in `guides/` becomes a page. Add one by copying an existing file. The optional `deals:` line picks which current deals to show under the guide.
+- **Weekly guide post:** once a week the bot shares the next guide on Telegram and Bluesky, then starts over after the last one. In each guide, `post:` is the text it shares and `order:` is its place in line.
 
 ## Getting more deals
 

@@ -30,6 +30,7 @@ def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(bot, "DEALS_FILE", tmp_path / "data/deals.json")
     monkeypatch.setattr(bot, "SITE_FILE", tmp_path / "docs/index.html")
     monkeypatch.setattr(bot, "ROUNDUP_FILE", tmp_path / "data/roundup.json")
+    monkeypatch.setattr(bot, "GUIDE_POSTS_FILE", tmp_path / "data/guide_posts.json")
     monkeypatch.setattr(bot, "FEED_FILE", tmp_path / "docs/feed.xml")
     monkeypatch.setattr(bot, "PINS_FOLDER", tmp_path / "docs/pins")
     monkeypatch.setattr(bot, "AMAZON_TAG", "benjie13-20")
@@ -454,3 +455,54 @@ def test_brand_rule_cleans_up_old_deals(monkeypatch):
     bot.save_deals([deal(A, "Purina dog food"), deal(B, "Dog bed")])
     bot.main()
     assert [d["asin"] for d in json.loads(bot.DEALS_FILE.read_text())] == [B]
+
+
+SESSION = {"accessJwt": "JWT", "did": "did:plc:me"}
+
+
+@pytest.fixture
+def guide_posts(monkeypatch):
+    """Record guide posts. Put a channel in failing to make it fail."""
+    server = SimpleNamespace(sent=[], failing=set())
+
+    def send(channel, text):
+        if channel in server.failing:
+            return False
+        server.sent.append((channel, text))
+        return True
+
+    monkeypatch.setattr(bot, "send_to_telegram", lambda text, label, preview=True: send("Telegram", text))
+    monkeypatch.setattr(bot, "create_bluesky_post", lambda record, session, label: send("Bluesky", record["text"]))
+    return server
+
+
+def test_one_guide_a_week_then_start_over(guide_posts):
+    guides = bot.load_guides()
+    for hour in range(24 * 7 * (len(guides) + 1)):
+        bot.post_guide(SESSION, NOW.replace(hour=0) + timedelta(hours=hour))
+    telegram = [text for channel, text in guide_posts.sent if channel == "Telegram"]
+    assert len(guide_posts.sent) == 2 * len(telegram) and len(telegram) == len(guides) + 1
+    assert all(guide["file"] in text for guide, text in zip(guides, telegram))
+    assert telegram[0] == telegram[-1]
+
+
+def test_failed_guide_is_retried_without_doubling(guide_posts):
+    guide_posts.failing = {"Bluesky"}
+    bot.post_guide(SESSION, NOW.replace(hour=16))
+    guide_posts.failing = set()
+    bot.post_guide(SESSION, NOW + timedelta(days=1))
+    bot.post_guide(SESSION, NOW + timedelta(days=2))
+    assert [channel for channel, _ in guide_posts.sent] == ["Telegram", "Bluesky"]
+
+
+@pytest.mark.parametrize("guide", bot.load_guides() + [
+    {"title": "A & B <i>", "description": "Read the guide #ad 🐶 " * 30, "file": "guide-x.html"}
+], ids=lambda guide: guide["file"])
+def test_guide_post_text(guide):
+    record = bot.bluesky_guide(guide)
+    raw = record["text"].encode()
+    marked = [raw[f["index"]["byteStart"]:f["index"]["byteEnd"]].decode() for f in record["facets"]]
+    assert marked == ["Read the guide", "#ad"] and len(record["text"]) <= 300
+    assert "…" not in record["text"] or guide["file"] == "guide-x.html"
+    text = bot.telegram_guide(guide)
+    assert bot.DISCLOSURE in text and "<i>" not in text
