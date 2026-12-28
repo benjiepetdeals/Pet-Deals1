@@ -56,9 +56,9 @@ APPROVED_FOOD_BRANDS = re.compile(
     r"\b(nulo|open farm|natural balance|rawz|koha|farmina|fromm|(?:the )?honest kitchen|simple food project|"
     r"k9 natural|feline natural|petcurean|go! solutions|now fresh|zignature|first ?mate|nutri ?source|"
     r"stella (?:&|and) chewy'?s?|nature'?s logic|taste of the wild|diamond (?:pet|naturals|care)|acana|orijen|"
-    r"instinct|square ?pet|bixbi|dr\.? marty'?s?|shep\w*d'?s? farms?|ziwi|oc raw|oma'?s|raised right|"
+    r"instinct|square ?pet|bixbi|dr\.? marty'?s?|shep\w*d'?s?(?: boy)? farms?|ziwi|oc raw|oma'?s|raised right|"
     r"earth animal|green juju|unconditional|dr\.? harvey'?s?|new zealand (?:natural )?pet|woof (?:&|and) purr|"
-    r"answers|steve'?s real food|small ?batch|primal|humbl)(?!\w)",
+    r"steve'?s real food|small ?batch|primal|humbl)(?!\w)",
     re.IGNORECASE,
 )
 FOOD_WORDS = re.compile(

@@ -346,7 +346,9 @@ def test_guides():
     assert all(g["file"] in (folder / "sitemap.xml").read_text() for g in guides)
     for guide in guides:
         page = (folder / guide["file"]).read_text()
-        assert "{{" not in page and "&amp;tag=benjie13-20" in page and "haven't tested" in page
+        assert "{{" not in page and "haven't tested" in page
+        # Every guide leads to Amazon, directly or through the brands page.
+        assert f"tag={bot.AMAZON_TAG}" in page or 'href="guide-food-brands.html"' in page
         assert page.count(bot.DISCLOSURE) == 2 and "<h2>Sources</h2>" in page
     litter = (folder / "guide-cat-litter.html").read_text()
     assert f'id="{A}"' in litter and f'id="{B}"' not in litter
@@ -420,13 +422,13 @@ def test_telegram_roundup_escapes_and_fits():
 
 
 @pytest.mark.parametrize("title, expected", [
-    ("Blue Buffalo Senior Wet Dog Food", False), ("Purina Tidy Cats Litter", False), ("Friskies Dry Cat Food", False),
+    ("Blue Buffalo Senior Wet Dog Food", False), ("Purina Tidy Cats Litter", False), ("Answers Raw Dog Food", False), ("Friskies Dry Cat Food", False),
     ("Rachael Ray Nutrish Dog Food", False), ("Ol' Roy Dog Biscuits", False), ("Freshpet Dog Food", False),
     ("25-Oz Beggin' Fun Size Dog Treats", False), ("Beggin’ Strips Dog Treats", False), ("Blue Buffalo Dog Toy", False),
     ("Temptations Cat Treats", False), ("Generic Dog Food for Toy Breeds, 5 lb", False),
     ("Stella & Chewy's Freeze-Dried Dog Food", True), ("Orijen Original Dry Dog Food", True),
     ("Dr. Marty’s Nature's Blend Dog Food", True), ("K9 Natural Lamb Dog Food", True), ("Ziwi Peak Cat Food", True),
-    ("Shepherd's Farms Dog Treats", True), ("The Honest Kitchen Dog Food", True), ("Instinct Raw Boost Cat Food", True),
+    ("Shepherd's Farms Dog Treats", True), ("Shepherd Boy Farms Freeze Dried Dog Food", True), ("The Honest Kitchen Dog Food", True), ("Instinct Raw Boost Cat Food", True),
     ("54-Inch Cat Tree", True), ("Dog Food Storage Container", True), ("Dental Dog Chew Toy", True),
 ])
 def test_brand_rule(title, expected):
