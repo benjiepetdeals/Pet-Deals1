@@ -12,7 +12,7 @@ from email.utils import format_datetime
 from functools import cache
 from pathlib import Path
 from string import Template
-from urllib.parse import unquote, urljoin, urlparse
+from urllib.parse import quote_plus, unquote, urljoin, urlparse
 
 import feedparser
 import requests
@@ -43,6 +43,34 @@ PET_WORDS = re.compile(
     re.IGNORECASE,
 )
 NOT_PET_WORDS = re.compile(r"\b(?:hot|corn|chili)[ -]dogs?\b|\bcat[ -]?\d\w*", re.IGNORECASE)
+
+# Brand rule: never post these brands, whatever the product.
+BLOCKED_BRANDS = re.compile(
+    r"\b(blue buffalo|ol'? ?roy|rach(?:ae|e)l ray\w*|nutrish|freshpet|"
+    # Purina and the brands it owns
+    r"purina|pro plan|friskies|fancy feast|beggin'?|beneful|dentalife|alpo|dog chow|cat chow|tidy cats?)(?!\w)",
+    re.IGNORECASE,
+)
+# Food and treats are posted only if they are from one of these brands.
+APPROVED_FOOD_BRANDS = re.compile(
+    r"\b(nulo|open farm|natural balance|rawz|koha|farmina|fromm|(?:the )?honest kitchen|simple food project|"
+    r"k9 natural|feline natural|petcurean|go! solutions|now fresh|zignature|first ?mate|nutri ?source|"
+    r"stella (?:&|and) chewy'?s?|nature'?s logic|taste of the wild|diamond (?:pet|naturals|care)|acana|orijen|"
+    r"instinct|square ?pet|bixbi|dr\.? marty'?s?|shep\w*d'?s? farms?|ziwi|oc raw|oma'?s|raised right|"
+    r"earth animal|green juju|unconditional|dr\.? harvey'?s?|new zealand (?:natural )?pet|woof (?:&|and) purr|"
+    r"answers|steve'?s real food|small ?batch|primal|humbl)(?!\w)",
+    re.IGNORECASE,
+)
+FOOD_WORDS = re.compile(
+    r"\b(food|treats?|kibble|biscuits?|cookies?|chews?|jerky|toppers?|broth|rawhide|bully sticks?|bones?|"
+    r"greenies|milk-?bone|temptations|churu)\b",
+    re.IGNORECASE,
+)
+# "Dog food bowl" and "chew toy" are not food.
+NOT_FOOD_WORDS = re.compile(
+    r"\b(bowls?|feeders?|containers?|storage|dispensers?|dispensing|puzzles?|toys?(?! breed)|mats?|scoops?)\b",
+    re.IGNORECASE,
+)
 
 SITE_TITLE = "Benjie's Daily Pet Deals"
 SITE_URL = "https://benjiepetdeals.github.io/Pet-Deals1/"  # must end with /
@@ -86,6 +114,7 @@ ROOT = Path(__file__).resolve().parent
 DEALS_FILE = ROOT / "data" / "deals.json"
 ROUNDUP_FILE = ROOT / "data" / "roundup.json"
 SITE_FILE = ROOT / "docs" / "index.html"
+GUIDES_FOLDER = ROOT / "guides"
 FEED_FILE = ROOT / "docs" / "feed.xml"
 PINS_FOLDER = ROOT / "docs" / "pins"
 
@@ -202,6 +231,14 @@ def is_pet_deal(title, feed_url):
     return bool(PET_WORDS.search(NOT_PET_WORDS.sub(" ", title)))
 
 
+def follows_brand_rule(title):
+    title = title.replace("’", "'")
+    if BLOCKED_BRANDS.search(title):
+        return False
+    is_food = FOOD_WORDS.search(title) and not NOT_FOOD_WORDS.search(title)
+    return not is_food or bool(APPROVED_FOOD_BRANDS.search(title))
+
+
 def entry_time(entry, now):
     parsed = entry.get("published_parsed") or entry.get("updated_parsed")
     published = datetime(*parsed[:6], tzinfo=timezone.utc) if parsed else now
@@ -218,7 +255,7 @@ def parse_feed(content, feed_url, now):
     deals = []
     for entry in feed.entries:
         title = clean_title(entry.get("title"))
-        if not title or not is_pet_deal(title, feed_url):
+        if not title or not is_pet_deal(title, feed_url) or not follows_brand_rule(title):
             continue
         body = [entry.get("link", ""), entry.get("summary", "")]
         body += [part.get("value", "") for part in entry.get("content", [])]
@@ -650,6 +687,18 @@ main { max-width: 72rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
 .button { width: 100%; padding: .75rem 1rem; border-radius: .6rem; background: var(--button); color: var(--button-ink); text-align: center; text-decoration: none; font-weight: 700; }
 .button:hover { text-decoration: underline; }
 .button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.guide { max-width: 44rem; margin: 0 auto; padding: 1.5rem; background: var(--card); border: 1px solid var(--line); border-radius: .9rem; line-height: 1.65; }
+.guide h2 { margin: 2rem 0 .5rem; font-size: 1.3rem; line-height: 1.3; }
+.guide a:not(.button) { color: inherit; }
+.guide li { margin: .35rem 0; }
+.guide .lead { margin-top: 0; font-size: 1.125rem; }
+.guide .button { display: inline-block; width: auto; margin: .5rem 0; }
+.guide .table { overflow-x: auto; }
+.guide table { width: 100%; border-collapse: collapse; }
+.guide th, .guide td { padding: .6rem .75rem .6rem 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.guide .note { margin: 2rem 0; padding: 1rem; border-radius: .6rem; background: var(--badge); color: var(--badge-ink); }
+.guide .method { color: var(--muted); font-size: .9rem; }
+.more { margin: 2.5rem 0 1rem; font-size: 1.3rem; text-align: center; }
 .empty { padding: 3rem 1rem; text-align: center; color: var(--muted); }
 footer p:last-child { max-width: 45rem; margin: 0 auto; padding: 1.25rem 1rem 2rem; text-align: center; color: var(--muted); font-size: .875rem; }
 </style>
@@ -703,12 +752,57 @@ PAGES = [
 ]
 
 
+def load_guides():
+    """Read guides/*.html: a few "name: value" lines, a blank line, then the article."""
+    guides = []
+    for path in sorted(GUIDES_FOLDER.glob("*.html")):
+        head, body = path.read_text(encoding="utf-8").split("\n\n", 1)
+        guide = dict(line.split(": ", 1) for line in head.splitlines())
+        guides.append({**guide, "file": f"guide-{path.name}", "body": body})
+    return guides
+
+
+def shop_button(match):
+    """Turn {{shop:search words|button text}} into a tagged Amazon search link."""
+    url = f"https://www.amazon.com/s?k={quote_plus(match[1])}&tag={AMAZON_TAG}"
+    return (
+        f'<p><a class="button" href="{html.escape(url)}" target="_blank" '
+        f'rel="nofollow sponsored noopener">{html.escape(match[2])}</a></p>'
+    )
+
+
+def guide_content(guide, deals):
+    """The article, followed by any current deals that match it."""
+    body = re.sub(r"\{\{shop:([^|}]+)\|([^}]+)\}\}", shop_button, guide["body"])
+    method = (
+        "This guide is based on the published advice listed above. We haven't tested these products ourselves, "
+        "and it isn't a substitute for advice from your vet. Amazon links are affiliate links."
+    )
+    content = f'<article class="guide">\n{body}<p class="method">{method}</p>\n</article>'
+    # "deals" is optional: a guide without it shows no deals.
+    pattern = guide.get("deals")
+    related = [deal for deal in deals if pattern and re.search(pattern, deal["title"], re.IGNORECASE)][:6]
+    if related:
+        content += '\n<h2 class="more">Current deals</h2>\n<ul class="grid">\n'
+        content += "\n".join(map(render_card, related)) + "\n</ul>"
+    return content
+
+
+def guide_list(guides):
+    cards = "".join(
+        f'<li class="card"><h2>{html.escape(g["title"])}</h2><p>{html.escape(g["description"])}</p>'
+        f'<a class="button" href="{g["file"]}">Read the guide</a></li>\n'
+        for g in guides
+    )
+    return f'<ul class="grid">\n{cards}</ul>'
+
+
 def page_url(file_name):
     return SITE_URL if file_name == "index.html" else SITE_URL + file_name
 
 
 def write_site(deals):
-    """Write every page in PAGES, plus the sitemap for search engines."""
+    """Write the deal pages, the guides and the sitemap for search engines."""
     # No "last updated" time here: it would force a commit on every run.
     tags = (("p:domain_verify", PINTEREST_VERIFY), ("google-site-verification", GOOGLE_VERIFY))
     verify = "".join(f'<meta name="{name}" content="{html.escape(code)}">\n' for name, code in tags if code)
@@ -719,17 +813,34 @@ def write_site(deals):
     follow = f'<section class="follow"><h2>Never miss a deal</h2><p>{links}</p></section>\n' if links else ""
     sitemap = ET.Element("urlset", xmlns="http://www.sitemaps.org/schemas/sitemap/0.9")
 
+    guides = load_guides()
+    menu = [(file_name, button) for file_name, button, *_ in PAGES] + ([("guides.html", "Guides")] if guides else [])
+
+    # File name, menu entry to highlight, heading, tagline, search description, content, last change
+    pages = []
     for file_name, _, heading, tagline, description, animal in PAGES:
         shown = [deal for deal in deals if animal is None or animal in animals_in(deal["title"])]
         if shown:
             content = '<ul class="grid">\n' + "\n".join(map(render_card, shown)) + "\n</ul>"
         else:
             content = '<p class="empty">No deals yet. New ones appear here automatically, so check back soon.</p>'
+        changed = max((deal["timestamp"] for deal in shown), default=None)
+        pages.append((file_name, file_name, heading, tagline, description, content, changed))
+    if guides:
+        text = "Short, practical buying guides for dog and cat owners, with sources."
+        pages.append(("guides.html", "guides.html", "Pet Buying Guides", text, text, guide_list(guides), None))
+    for guide in guides:
+        content = guide_content(guide, deals)
+        pages.append(
+            (guide["file"], "guides.html", guide["title"], guide["description"], guide["description"], content, None)
+        )
+
+    for file_name, active, heading, tagline, description, content, changed in pages:
         nav = ""
-        for name, button, *_ in PAGES:
-            current = ' aria-current="page"' if name == file_name else ""
+        for name, button in menu:
+            current = ' aria-current="page"' if name == active else ""
             nav += f'<a href="{"./" if name == "index.html" else name}"{current}>{button}</a>'
-        title = heading if animal is None else f"{heading} | {SITE_TITLE}"
+        title = heading if heading == SITE_TITLE else f"{heading} | {SITE_TITLE}"
         page = PAGE.substitute(
             title=html.escape(title),
             site=html.escape(SITE_TITLE),
@@ -747,8 +858,8 @@ def write_site(deals):
 
         entry = ET.SubElement(sitemap, "url")
         ET.SubElement(entry, "loc").text = page_url(file_name)
-        if shown:
-            ET.SubElement(entry, "lastmod").text = max(deal["timestamp"] for deal in shown)
+        if changed:
+            ET.SubElement(entry, "lastmod").text = changed
 
     ET.indent(sitemap)
     declaration = '<?xml version="1.0" encoding="UTF-8"?>\n'
@@ -807,7 +918,9 @@ def write_pinterest_feed(deals):
 
 def main():
     now = datetime.now(timezone.utc)
-    history, found = load_deals(), fetch_deals(now)
+    # Checking old deals too means a change to the brand rule cleans up the website.
+    history = [deal for deal in load_deals() if follows_brand_rule(deal["title"])]
+    found = fetch_deals(now)
     # Votes change all the time, so saving them would force a commit on every run.
     votes = {}
     for deal in found:

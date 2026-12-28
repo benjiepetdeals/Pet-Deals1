@@ -102,6 +102,11 @@ Once a day, on the first run after 17:00 UTC, the bot posts the 5 recent deals w
 
 The follow buttons on the website come from `FOLLOW_LINKS` in `bot.py`.
 
+## 11. Brand rule and guides
+
+- **Brands:** `BLOCKED_BRANDS` in `bot.py` are never posted. Food and treats are posted only if the title names one of the `APPROVED_FOOD_BRANDS`. Toys, beds, litter and other gear can be any brand that isn't blocked.
+- **Guides:** each file in `guides/` becomes a page. Add one by copying an existing file. The optional `deals:` line picks which current deals to show under the guide.
+
 ## Getting more deals
 
 - **Slickdeals:** the front-page feed ignores its search words and returns every kind of deal, so few of its entries are Amazon pet deals. The two search feeds in `RSS_FEEDS` (dog and cat) find more. Copy one and change `q=dog` to search for something else.

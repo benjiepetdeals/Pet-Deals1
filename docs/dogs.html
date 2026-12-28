@@ -38,6 +38,18 @@ main { max-width: 72rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
 .button { width: 100%; padding: .75rem 1rem; border-radius: .6rem; background: var(--button); color: var(--button-ink); text-align: center; text-decoration: none; font-weight: 700; }
 .button:hover { text-decoration: underline; }
 .button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.guide { max-width: 44rem; margin: 0 auto; padding: 1.5rem; background: var(--card); border: 1px solid var(--line); border-radius: .9rem; line-height: 1.65; }
+.guide h2 { margin: 2rem 0 .5rem; font-size: 1.3rem; line-height: 1.3; }
+.guide a:not(.button) { color: inherit; }
+.guide li { margin: .35rem 0; }
+.guide .lead { margin-top: 0; font-size: 1.125rem; }
+.guide .button { display: inline-block; width: auto; margin: .5rem 0; }
+.guide .table { overflow-x: auto; }
+.guide table { width: 100%; border-collapse: collapse; }
+.guide th, .guide td { padding: .6rem .75rem .6rem 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.guide .note { margin: 2rem 0; padding: 1rem; border-radius: .6rem; background: var(--badge); color: var(--badge-ink); }
+.guide .method { color: var(--muted); font-size: .9rem; }
+.more { margin: 2.5rem 0 1rem; font-size: 1.3rem; text-align: center; }
 .empty { padding: 3rem 1rem; text-align: center; color: var(--muted); }
 footer p:last-child { max-width: 45rem; margin: 0 auto; padding: 1.25rem 1rem 2rem; text-align: center; color: var(--muted); font-size: .875rem; }
 </style>
@@ -47,39 +59,9 @@ footer p:last-child { max-width: 45rem; margin: 0 auto; padding: 1.25rem 1rem 2r
 <p class="disclosure">As an Amazon Associate I earn from qualifying purchases.</p>
 <div class="hero"><h1>Today&#x27;s Dog Deals</h1><p>Food, treats, toys and gear for good dogs.</p></div>
 </header>
-<nav aria-label="Deals"><a href="./">All deals</a><a href="dogs.html" aria-current="page">Dogs</a><a href="cats.html">Cats</a></nav>
+<nav aria-label="Deals"><a href="./">All deals</a><a href="dogs.html" aria-current="page">Dogs</a><a href="cats.html">Cats</a><a href="guides.html">Guides</a></nav>
 <main>
 <ul class="grid">
-<li class="card" id="B01C47NRJC">
-<span class="badge">$6.47</span>
-<h2>Select Accounts: 25-Oz Purina Beggin&#x27; Fun Size Original Bacon Dog Treats YMMV $6.47 w/ S&amp;S + Free Shipping w/ Prime or on $35+</h2>
-<time datetime="2026-12-28T00:26:10+00:00">Dec 28, 2026, 00:26 UTC</time>
-<a class="button" href="https://www.amazon.com/dp/B01C47NRJC?tag=benjie13-20" target="_blank" rel="nofollow sponsored noopener">View Deal on Amazon</a>
-</li>
-<li class="card" id="B086X5D2JG">
-<span class="badge">$4.65</span>
-<h2>12-Count Nutri Chomps Rawhide-Free 5&quot; Dog Chew Twists (Chicken, Peanut Butter &amp; Milk) $4.65 w/ S&amp;S</h2>
-<time datetime="2026-12-28T00:13:49+00:00">Dec 28, 2026, 00:13 UTC</time>
-<a class="button" href="https://www.amazon.com/dp/B086X5D2JG?tag=benjie13-20" target="_blank" rel="nofollow sponsored noopener">View Deal on Amazon</a>
-</li>
-<li class="card" id="B0D8MH3P56">
-<span class="badge">$12.31</span>
-<h2>Blue Buffalo Homestyle Recipe Senior Wet Dog Food, Beef Dinner and Chicken Dinner (12.5-oz Cans, 3 of Each Flavor)~$12.31 After Coupon &amp; S&amp;S @ Amazon</h2>
-<time datetime="2026-12-27T21:16:01+00:00">Dec 27, 2026, 21:16 UTC</time>
-<a class="button" href="https://www.amazon.com/dp/B0D8MH3P56?tag=benjie13-20" target="_blank" rel="nofollow sponsored noopener">View Deal on Amazon</a>
-</li>
-<li class="card" id="B06WGLV27L">
-<span class="badge">$32.98 · 35% off</span>
-<h2>FS $32.98 or less S&amp;S 35% off Q: Nutrish Dry Dog Food, Beef, Pea &amp; Brown Rice, 40 lb. Bag (Rachael Ray) | AMZ</h2>
-<time datetime="2026-12-25T02:43:45+00:00">Dec 25, 2026, 02:43 UTC</time>
-<a class="button" href="https://www.amazon.com/dp/B06WGLV27L?tag=benjie13-20" target="_blank" rel="nofollow sponsored noopener">View Deal on Amazon</a>
-</li>
-<li class="card" id="B0F3NM6TFC">
-<span class="badge">$5.92</span>
-<h2>6-Oz What&#x27;s Barking Soft &amp; Chewy Dog Training Treats (Dragon Fruit Papaya) $5.92 w/ S&amp;S + Free Shipping w/ Prime or on $35+</h2>
-<time datetime="2026-12-27T04:08:39+00:00">Dec 27, 2026, 04:08 UTC</time>
-<a class="button" href="https://www.amazon.com/dp/B0F3NM6TFC?tag=benjie13-20" target="_blank" rel="nofollow sponsored noopener">View Deal on Amazon</a>
-</li>
 <li class="card" id="B0FL7GFB5K">
 <span class="badge">$14.24</span>
 <h2>Queenmore 2XL Dog Coat with Built-In Harness (Fuchsia) $14.24</h2>
@@ -92,23 +74,11 @@ footer p:last-child { max-width: 45rem; margin: 0 auto; padding: 1.25rem 1rem 2r
 <time datetime="2026-12-25T19:28:23+00:00">Dec 25, 2026, 19:28 UTC</time>
 <a class="button" href="https://www.amazon.com/dp/B09NMKZPYL?tag=benjie13-20" target="_blank" rel="nofollow sponsored noopener">View Deal on Amazon</a>
 </li>
-<li class="card" id="B00T7R7HQC">
-<span class="badge">$8.54</span>
-<h2>[SnS] $8.54 or $8.09 | Greenies Regular Natural Dental Dog Treats, Blueberry Flavor, 12 Count at Amazon</h2>
-<time datetime="2026-12-25T16:11:03+00:00">Dec 25, 2026, 16:11 UTC</time>
-<a class="button" href="https://www.amazon.com/dp/B00T7R7HQC?tag=benjie13-20" target="_blank" rel="nofollow sponsored noopener">View Deal on Amazon</a>
-</li>
 <li class="card" id="B07PF1KYYK">
 <span class="badge">$9.69</span>
 <h2>K&amp;H Self-Warming Pet Bed Pad (Recyclable Box, Gray/Black) $9.69 w/ Coupon</h2>
 <time datetime="2026-12-25T11:15:44+00:00">Dec 25, 2026, 11:15 UTC</time>
 <a class="button" href="https://www.amazon.com/dp/B07PF1KYYK?tag=benjie13-20" target="_blank" rel="nofollow sponsored noopener">View Deal on Amazon</a>
-</li>
-<li class="card" id="B0FWPLNRGR">
-<span class="badge">$10.70 · 35% off</span>
-<h2>$10.70 S&amp;S 35% off Clip Q AMZ: Nutrish Small Breed Dry Dog Food with Chicken, 13 lb. Bag (Rachael Ray</h2>
-<time datetime="2026-12-25T02:52:41+00:00">Dec 25, 2026, 02:52 UTC</time>
-<a class="button" href="https://www.amazon.com/dp/B0FWPLNRGR?tag=benjie13-20" target="_blank" rel="nofollow sponsored noopener">View Deal on Amazon</a>
 </li>
 </ul>
 </main>

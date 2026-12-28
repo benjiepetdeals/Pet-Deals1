@@ -335,7 +335,27 @@ def test_dog_and_cat_pages_and_sitemap():
         assert "pinterest.com/BenjiePetDeals" in page
     assert f'<link rel="canonical" href="{bot.SITE_URL}dogs.html">' in dogs
     locations = [e.text for e in bot.ET.parse(folder / "sitemap.xml").iter() if e.tag.endswith("loc")]
-    assert locations == [bot.SITE_URL, bot.SITE_URL + "dogs.html", bot.SITE_URL + "cats.html"]
+    assert locations[:3] == [bot.SITE_URL, bot.SITE_URL + "dogs.html", bot.SITE_URL + "cats.html"]
+
+
+def test_guides():
+    bot.write_site([deal(A, "Clumping cat litter $9"), deal(B, "Dog leash")])
+    folder = bot.SITE_FILE.parent
+    guides = bot.load_guides()
+    assert guides and all(g["file"] in (folder / "guides.html").read_text() for g in guides)
+    assert all(g["file"] in (folder / "sitemap.xml").read_text() for g in guides)
+    for guide in guides:
+        page = (folder / guide["file"]).read_text()
+        assert "{{" not in page and "&amp;tag=benjie13-20" in page and "haven't tested" in page
+        assert page.count(bot.DISCLOSURE) == 2 and "<h2>Sources</h2>" in page
+    litter = (folder / "guide-cat-litter.html").read_text()
+    assert f'id="{A}"' in litter and f'id="{B}"' not in litter
+
+
+def test_site_works_without_guides(tmp_path, monkeypatch):
+    monkeypatch.setattr(bot, "GUIDES_FOLDER", tmp_path / "none")
+    bot.write_site([])
+    assert "guides.html" not in bot.SITE_FILE.read_text()
 
 
 def test_votes_are_read_from_the_feed():
@@ -397,3 +417,25 @@ def test_bluesky_roundup_text(title):
 def test_telegram_roundup_escapes_and_fits():
     text = bot.telegram_roundup([deal(title="<b>Dog & " + "x" * 190)] * 5)
     assert "&lt;b&gt;Dog &amp;" in text and "#ad" in text and len(text) < 4096
+
+
+@pytest.mark.parametrize("title, expected", [
+    ("Blue Buffalo Senior Wet Dog Food", False), ("Purina Tidy Cats Litter", False), ("Friskies Dry Cat Food", False),
+    ("Rachael Ray Nutrish Dog Food", False), ("Ol' Roy Dog Biscuits", False), ("Freshpet Dog Food", False),
+    ("25-Oz Beggin' Fun Size Dog Treats", False), ("Beggin’ Strips Dog Treats", False), ("Blue Buffalo Dog Toy", False),
+    ("Temptations Cat Treats", False), ("Generic Dog Food for Toy Breeds, 5 lb", False),
+    ("Stella & Chewy's Freeze-Dried Dog Food", True), ("Orijen Original Dry Dog Food", True),
+    ("Dr. Marty’s Nature's Blend Dog Food", True), ("K9 Natural Lamb Dog Food", True), ("Ziwi Peak Cat Food", True),
+    ("Shepherd's Farms Dog Treats", True), ("The Honest Kitchen Dog Food", True), ("Instinct Raw Boost Cat Food", True),
+    ("54-Inch Cat Tree", True), ("Dog Food Storage Container", True), ("Dental Dog Chew Toy", True),
+])
+def test_brand_rule(title, expected):
+    assert bot.follows_brand_rule(title) is expected
+
+
+def test_brand_rule_cleans_up_old_deals(monkeypatch):
+    monkeypatch.setattr(bot, "TELEGRAM_BOT_TOKEN", "")
+    monkeypatch.setattr(bot, "fetch_deals", lambda now: [])
+    bot.save_deals([deal(A, "Purina dog food"), deal(B, "Dog bed")])
+    bot.main()
+    assert [d["asin"] for d in json.loads(bot.DEALS_FILE.read_text())] == [B]

@@ -38,6 +38,18 @@ main { max-width: 72rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
 .button { width: 100%; padding: .75rem 1rem; border-radius: .6rem; background: var(--button); color: var(--button-ink); text-align: center; text-decoration: none; font-weight: 700; }
 .button:hover { text-decoration: underline; }
 .button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.guide { max-width: 44rem; margin: 0 auto; padding: 1.5rem; background: var(--card); border: 1px solid var(--line); border-radius: .9rem; line-height: 1.65; }
+.guide h2 { margin: 2rem 0 .5rem; font-size: 1.3rem; line-height: 1.3; }
+.guide a:not(.button) { color: inherit; }
+.guide li { margin: .35rem 0; }
+.guide .lead { margin-top: 0; font-size: 1.125rem; }
+.guide .button { display: inline-block; width: auto; margin: .5rem 0; }
+.guide .table { overflow-x: auto; }
+.guide table { width: 100%; border-collapse: collapse; }
+.guide th, .guide td { padding: .6rem .75rem .6rem 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.guide .note { margin: 2rem 0; padding: 1rem; border-radius: .6rem; background: var(--badge); color: var(--badge-ink); }
+.guide .method { color: var(--muted); font-size: .9rem; }
+.more { margin: 2.5rem 0 1rem; font-size: 1.3rem; text-align: center; }
 .empty { padding: 3rem 1rem; text-align: center; color: var(--muted); }
 footer p:last-child { max-width: 45rem; margin: 0 auto; padding: 1.25rem 1rem 2rem; text-align: center; color: var(--muted); font-size: .875rem; }
 </style>
@@ -47,27 +59,9 @@ footer p:last-child { max-width: 45rem; margin: 0 auto; padding: 1.25rem 1rem 2r
 <p class="disclosure">As an Amazon Associate I earn from qualifying purchases.</p>
 <div class="hero"><h1>Today&#x27;s Cat Deals</h1><p>Food, litter, toys and trees for picky cats.</p></div>
 </header>
-<nav aria-label="Deals"><a href="./">All deals</a><a href="dogs.html">Dogs</a><a href="cats.html" aria-current="page">Cats</a></nav>
+<nav aria-label="Deals"><a href="./">All deals</a><a href="dogs.html">Dogs</a><a href="cats.html" aria-current="page">Cats</a><a href="guides.html">Guides</a></nav>
 <main>
 <ul class="grid">
-<li class="card" id="B0727R5C5Q">
-<span class="badge">$3.30</span>
-<h2>3.15-Lb Friskies Gravy Swirlers Dry Cat Food (Chicken, Salmon) $3.30 w/ Coupon + S&amp;S</h2>
-<time datetime="2026-12-27T09:43:53+00:00">Dec 27, 2026, 09:43 UTC</time>
-<a class="button" href="https://www.amazon.com/dp/B0727R5C5Q?tag=benjie13-20" target="_blank" rel="nofollow sponsored noopener">View Deal on Amazon</a>
-</li>
-<li class="card" id="B0D2PDKHXS">
-<span class="badge">$3.80</span>
-<h2>3-Lb Reveal Grain-Free Dry Cat Food (Whitefish (Adult)) $3.80 w/ Coupon + S&amp;S</h2>
-<time datetime="2026-12-27T09:43:41+00:00">Dec 27, 2026, 09:43 UTC</time>
-<a class="button" href="https://www.amazon.com/dp/B0D2PDKHXS?tag=benjie13-20" target="_blank" rel="nofollow sponsored noopener">View Deal on Amazon</a>
-</li>
-<li class="card" id="B00IOTB7PG">
-<span class="badge">$44.56</span>
-<h2>[SnS, AC] $44.56 or $41.39* | 8 × 16-Oz Temptations Classic Crunchy &amp; Soft Cat Treats (Tasty Chicken Flavor) ($5.57 each) at Amazon</h2>
-<time datetime="2026-12-27T09:32:28+00:00">Dec 27, 2026, 09:32 UTC</time>
-<a class="button" href="https://www.amazon.com/dp/B00IOTB7PG?tag=benjie13-20" target="_blank" rel="nofollow sponsored noopener">View Deal on Amazon</a>
-</li>
 <li class="card" id="B0C2C4MK1D">
 <span class="badge">$2.99</span>
 <h2>BISOUSOX Men&#x27;s &quot;Shred My Couch&quot; Cat Dad Novelty Crew Socks $2.99 + Free Shipping w/ Prime or on $35+</h2>
@@ -79,12 +73,6 @@ footer p:last-child { max-width: 45rem; margin: 0 auto; padding: 1.25rem 1rem 2r
 <h2>Interactive Cat Toys for Indoor Cats, Automatic Hide and Seek Toy $13.49</h2>
 <time datetime="2026-12-25T15:08:56+00:00">Dec 25, 2026, 15:08 UTC</time>
 <a class="button" href="https://www.amazon.com/dp/B0HP1DYKS5?tag=benjie13-20" target="_blank" rel="nofollow sponsored noopener">View Deal on Amazon</a>
-</li>
-<li class="card" id="B08964PPSD">
-<span class="badge">$7.03</span>
-<h2>2.8-Lb Tiki Cat Born Carnivore High Protein Dry Cat Food (Chicken, Herring &amp; Salmon) $7.03 w/ Coupon and S&amp;S + Free Shipping w/ Prime or on $35+</h2>
-<time datetime="2026-12-25T12:05:37+00:00">Dec 25, 2026, 12:05 UTC</time>
-<a class="button" href="https://www.amazon.com/dp/B08964PPSD?tag=benjie13-20" target="_blank" rel="nofollow sponsored noopener">View Deal on Amazon</a>
 </li>
 <li class="card" id="B07PF1KYYK">
 <span class="badge">$9.69</span>
