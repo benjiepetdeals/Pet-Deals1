@@ -47,6 +47,7 @@ NOT_PET_WORDS = re.compile(r"\b(?:hot|corn|chili)[ -]dogs?\b|\bcat[ -]?\d\w*", r
 # Brand rule: never post these brands, whatever the product.
 BLOCKED_BRANDS = re.compile(
     r"\b(blue buffalo|ol'? ?roy|rach(?:ae|e)l ray\w*|nutrish|freshpet|"
+    r"royal canin|science diet|prescription diet|hill'?s (?:pet|science|prescription)|acana|orijen|origen|"
     # Purina and the brands it owns
     r"purina|pro plan|friskies|fancy feast|beggin'?|beneful|dentalife|alpo|dog chow|cat chow|tidy cats?)(?!\w)",
     re.IGNORECASE,
@@ -55,7 +56,7 @@ BLOCKED_BRANDS = re.compile(
 APPROVED_FOOD_BRANDS = re.compile(
     r"\b(nulo|open farm|natural balance|rawz|koha|farmina|fromm|(?:the )?honest kitchen|simple food project|"
     r"k9 natural|feline natural|petcurean|go! solutions|now fresh|zignature|first ?mate|nutri ?source|"
-    r"stella (?:&|and) chewy'?s?|nature'?s logic|taste of the wild|diamond (?:pet|naturals|care)|acana|orijen|"
+    r"stella (?:&|and) chewy'?s?|nature'?s logic|taste of the wild|diamond (?:pet|naturals|care)|"
     r"instinct|square ?pet|bixbi|dr\.? marty'?s?|shep\w*d'?s?(?: boy)? farms?|ziwi|oc raw|oma'?s|raised right|"
     r"earth animal|green juju|unconditional|dr\.? harvey'?s?|new zealand (?:natural )?pet|woof (?:&|and) purr|"
     r"steve'?s real food|small ?batch|primal|humbl)(?!\w)",
