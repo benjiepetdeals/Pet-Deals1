@@ -17,7 +17,7 @@ A, B = "B0ABCDEFG1", "B0ABCDEFG2"
 
 
 def deal(asin=A, title="Dog bed $20", **extra):
-    return {"asin": asin, "title": title, "price_text": "$20", "amazon_url": bot.affiliate_url(asin),
+    return {"asin": asin, "title": title, "amazon_url": bot.affiliate_url(asin),
             "source": "test", "timestamp": NOW.isoformat(), **extra}
 
 
@@ -86,19 +86,6 @@ def test_short_link_never_leaves_amazon(monkeypatch):
 
 
 @pytest.mark.parametrize("title, expected", [
-    ("Dog bed $1,299.99 shipped", "$1,299.99"),
-    ("Cat toys 2 for $3", "2 for $3"),
-    ("Dog coats from $12 + free S&H", "from $12"),
-    ("Kibble $10.70, 35% off", "$10.70 · 35% off"),
-    ("Dog toys $2.50+ (various)", "$2.50"),
-    ("Extra $5 off dog food", "$5 off"),
-    ("Dog food, free shipping on $35+", "See price"),
-])
-def test_price(title, expected):
-    assert bot.price_from_title(title) == expected
-
-
-@pytest.mark.parametrize("title, expected", [
     ("Dog bed", True), ("Kittens love this", True), ("Hot dog buns", False),
     ("Cat6 cable", False), ("Cat 6 cable", False), ("Catalog printing", False),
     ("Hot dog costume for your dog", True),
@@ -136,7 +123,8 @@ def test_full_run_posts_once(monkeypatch):
     assert posts[0]["text"].count(f"/dp/{A}?tag=benjie13-20") == 1
     assert "#ad" in posts[0]["text"]
     saved = json.loads(bot.DEALS_FILE.read_text())
-    assert [set(d) for d in saved] == [{"asin", "title", "price_text", "amazon_url", "source", "timestamp"}]
+    assert [set(d) for d in saved] == [{"asin", "title", "amazon_url", "source", "timestamp"}]
+    assert "$" not in bot.DEALS_FILE.read_text()
     page = bot.SITE_FILE.read_text()
     assert page.count(bot.DISCLOSURE) == 2
     assert 'rel="nofollow sponsored' in page
@@ -525,3 +513,15 @@ def test_no_prices_are_shown(title):
              bot.telegram_roundup(deals), json.dumps(record), json.dumps(roundup)]
     for text in shown:
         assert not re.search(r"\$\d|\d% off", text)
+
+
+def test_prices_saved_earlier_are_removed():
+    bot.write_file(bot.DEALS_FILE, json.dumps([deal(A, "[S&S] $2.95: Dog Chew Toy", price_text="$2.95")]))
+    bot.save_deals(bot.load_deals())
+    text = bot.DEALS_FILE.read_text()
+    assert "$" not in text and "price_text" not in text and "Dog Chew Toy" in text
+
+
+@pytest.mark.parametrize("title", ["Extra $5 off dog food", "[S&S] $2.95: ARM & HAMMER: Dog Toy", "Dog Bed 35% off", "$5"])
+def test_product_name_is_stable(title):
+    assert bot.product_name(bot.product_name(title)) == bot.product_name(title)

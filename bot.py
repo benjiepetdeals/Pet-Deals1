@@ -222,11 +222,6 @@ VOTES = re.compile(r"Thumb Score:\s*\+?(-?\d+)")  # Slickdeals users' votes
 DISCOUNT = re.compile(rf"(?:up to\s+)?(?:\d{{1,2}}%|{MONEY})\s+off\b", re.IGNORECASE)
 
 
-def price_from_title(title):
-    price, discount = PRICE.search(title), DISCOUNT.search(title)
-    return " · ".join(m.group(0) for m in (price, discount) if m) or "See price"
-
-
 def clean_title(raw):
     text = html.unescape(re.sub(r"<[^>]+>", " ", raw or ""))
     text = " ".join(text.split())
@@ -274,8 +269,7 @@ def parse_feed(content, feed_url, now):
         deals.append(
             {
                 "asin": asin,
-                "title": title,
-                "price_text": price_from_title(title),
+                "title": product_name(title),  # prices are never saved
                 "amazon_url": affiliate_url(asin),
                 "source": (urlparse(feed_url).hostname or feed_url).removeprefix("www."),
                 "timestamp": entry_time(entry, now),
@@ -313,6 +307,8 @@ def load_deals():
         if not ASIN_ONLY.fullmatch(deal["asin"]):
             raise ValueError(f"Invalid ASIN in {DEALS_FILE}: {deal['asin']!r}")
         deal["amazon_url"] = affiliate_url(deal["asin"])  # follow AMAZON_TAG changes
+        deal["title"] = product_name(deal["title"])  # deals saved before December 29, 2026 had prices
+        deal.pop("price_text", None)
     return deals
 
 

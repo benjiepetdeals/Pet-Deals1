@@ -116,7 +116,7 @@ The follow buttons on the website come from `FOLLOW_LINKS` in `bot.py`.
 
 ## Check the rules
 
-- **Amazon Associates:** add your website and Telegram channel to your account's website list. Amazon's Operating Agreement also limits showing prices that did not come from its own tools, so the website and posts never show one. Prices from the feeds stay only in `data/deals.json`.
+- **Amazon Associates:** add your website and Telegram channel to your account's website list. Amazon's Operating Agreement also limits showing prices that did not come from its own tools, so the website and posts never show one. Prices from the feeds aren't saved either.
 - **Feed sites:** Slickdeals' `robots.txt` asks automated crawlers not to fetch its RSS search URLs. Check each site's terms, and remove a feed if you are not comfortable using it.
 
 ## If something goes wrong
