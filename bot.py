@@ -91,6 +91,8 @@ FOLLOW_LINKS = {
     "Facebook": "https://www.facebook.com/people/Benjies-Daily-Pet-Deals/61598382980966/",
 }
 
+# Amazon only allows prices that come from its own tools, so posts and pages never show one.
+DEAL_BUTTON = "See today's price on Amazon"
 DISCLOSURE = "As an Amazon Associate I earn from qualifying purchases."
 MAX_DEALS = 100
 MAX_POSTS_PER_RUN = 20  # Telegram allows about 20 messages a minute per channel
@@ -103,7 +105,7 @@ ROUNDUP_HOUR_UTC = 17
 ROUNDUP_SIZE = 5
 ROUNDUP_MINIMUM = 3  # skip the day if there are fewer deals than this
 ROUNDUP_MAX_AGE = timedelta(days=3)
-ROUNDUP_NOTE = "Some prices need a coupon or Subscribe & Save."
+ROUNDUP_NOTE = "Tap a deal for today's price. Some need a coupon or Subscribe & Save."
 # One guide goes out each week, on the first run after this time (15:00 UTC is 10 AM in New York).
 GUIDE_HOUR_UTC = 15
 GUIDE_EVERY = timedelta(days=7)
@@ -387,9 +389,8 @@ def send_pending(channel, deals, send, limit):
 def telegram_message(deal):
     url = html.escape(deal["amazon_url"])
     return (
-        f"🐾 <b>{html.escape(deal['title'], quote=False)}</b>\n\n"
-        f"💰 {html.escape(deal['price_text'], quote=False)}\n\n"
-        f'🛒 <a href="{url}">View Deal on Amazon</a>\n\n'
+        f"🐾 <b>{html.escape(product_name(deal['title']), quote=False)}</b>\n\n"
+        f'🛒 <a href="{url}">{DEAL_BUTTON}</a>\n\n'
         f"#ad {DISCLOSURE}"
     )
 
@@ -468,9 +469,9 @@ def bluesky_login():
 
 def bluesky_record(deal, thumb=None):
     """Build the post: text with a clickable link and #ad tag, plus a link card."""
-    button = "View Deal on Amazon"
-    ending = f"\n\n💰 {deal['price_text']}\n\n🛒 {button}\n\n#ad {DISCLOSURE}"
-    title, room = deal["title"], BLUESKY_MAX_LENGTH - len(ending) - 2
+    button = DEAL_BUTTON
+    ending = f"\n\n🛒 {button}\n\n#ad {DISCLOSURE}"
+    title, room = product_name(deal["title"]), BLUESKY_MAX_LENGTH - len(ending) - 2
     if len(title) > room:
         title = title[: room - 1].rstrip() + "…"
     text = f"🐾 {title}{ending}"
@@ -561,7 +562,6 @@ def post_to_bluesky(deals, new, now):
 def telegram_roundup(picks):
     lines = [
         f'{number}. <a href="{html.escape(deal["amazon_url"])}">{html.escape(product_name(deal["title"]), quote=False)}</a>'
-        f" ({html.escape(deal['price_text'], quote=False)})"
         for number, deal in enumerate(picks, 1)
     ]
     return (
@@ -582,14 +582,11 @@ def bluesky_roundup(picks):
         facets.append({"index": {"byteStart": start, "byteEnd": len(text.encode())}, "features": [feature]})
 
     for number, deal in enumerate(picks, 1):
-        price = PRICE.search(deal["price_text"])
-        price = f" {price.group(0)}" if price else ""
         start = f"\n{number}. "
-        name, size = product_name(deal["title"]), room - len(start) - len(price)
+        name, size = product_name(deal["title"]), room - len(start)
         text += start
         add(name if len(name) <= size else name[: size - 1].rstrip(" ,(-") + "…",
             {"$type": "app.bsky.richtext.facet#link", "uri": deal["amazon_url"]})
-        text += price
     text += "\n\n"
     add("#ad", {"$type": "app.bsky.richtext.facet#tag", "tag": "ad"})
     text += f" {DISCLOSURE}"
@@ -764,7 +761,6 @@ main { max-width: 72rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: 1rem; margin: 0; padding: 0; list-style: none; }
 .card { display: flex; flex-direction: column; align-items: flex-start; gap: .75rem; padding: 1.25rem; background: var(--card); border: 1px solid var(--line); border-radius: .9rem; }
 .card:target { outline: 3px solid var(--button); outline-offset: 2px; }
-.badge { padding: .2rem .65rem; border-radius: .5rem; background: var(--badge); color: var(--badge-ink); font-weight: 700; }
 .card h2 { margin: 0; font-size: 1.05rem; line-height: 1.4; overflow-wrap: anywhere; }
 .card time { margin-top: auto; color: var(--muted); font-size: .875rem; }
 .button { width: 100%; padding: .75rem 1rem; border-radius: .6rem; background: var(--button); color: var(--button-ink); text-align: center; text-decoration: none; font-weight: 700; }
@@ -797,17 +793,16 @@ $content
 </main>
 $follow<footer>
 <p class="disclosure">$disclosure</p>
-<p>Prices and availability were accurate when each deal was posted and can change at any time. The price shown on Amazon at checkout applies.</p>
+<p>Deals can end at any time. The price and availability shown on Amazon at checkout apply.</p>
 </footer>
 </body>
 </html>
 """)
 
 CARD = Template("""<li class="card" id="$asin">
-<span class="badge">$price</span>
 <h2>$title</h2>
 <time datetime="$iso">$date</time>
-<a class="button" href="$url" target="_blank" rel="nofollow sponsored noopener">View Deal on Amazon</a>
+<a class="button" href="$url" target="_blank" rel="nofollow sponsored noopener">$button</a>
 </li>""")
 
 
@@ -815,8 +810,8 @@ def render_card(deal):
     posted = datetime.fromisoformat(deal["timestamp"])
     values = {
         "asin": deal["asin"],
-        "price": deal["price_text"],
-        "title": deal["title"],
+        "button": DEAL_BUTTON,
+        "title": product_name(deal["title"]),
         "iso": deal["timestamp"],
         "date": f"{posted:%b} {posted.day}, {posted:%Y, %H:%M} UTC",
         "url": deal["amazon_url"],
@@ -961,7 +956,10 @@ def product_name(title):
     name = re.sub(r"\s+at Amazon\s*$", "", max(names, key=len), flags=re.IGNORECASE).strip(" -–,*+~")
     if name.count("(") > name.count(")"):  # Slickdeals cuts long titles short
         name = name.rpartition("(")[0].strip()
-    return name or title
+    if len(name) < 10:  # the price came first, as in "Extra $5 off dog food"
+        name = title
+    name = re.sub(rf"{DISCOUNT.pattern}|{PRICE.pattern}|{MONEY}\+?", " ", name, flags=re.IGNORECASE)
+    return " ".join(name.split()).strip(" -–,*+~:|") or "Pet deal"
 
 
 def write_pinterest_feed(deals):

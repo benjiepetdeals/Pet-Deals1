@@ -194,7 +194,11 @@ def test_history_keeps_newest_100():
     ("[SnS] $8.54 or $8.09 | Greenies Dog Treats, 12 Count at Amazon", "Greenies Dog Treats, 12 Count"),
     ("$10.70 S&S 35% off Clip Q AMZ: Nutrish Dry Dog Food, 13 lb. Bag (Rachael Ray", "Nutrish Dry Dog Food, 13 lb. Bag"),
     ("Senior Wet Dog Food (3 of Each Flavor)~$12.31 After Coupon", "Senior Wet Dog Food (3 of Each Flavor)"),
-    ("$5", "$5"),
+    ("$5", "Pet deal"),
+    ("Extra $5 off dog food", "Extra dog food"),
+    ("Orthopedic Dog Bed 35% off", "Orthopedic Dog Bed"),
+    ("Dog Pajamas for Large Dogs $9.00-$12.49", "Dog Pajamas for Large Dogs"),
+    ("Dog bed", "Dog bed"),
 ])
 def test_product_name(title, expected):
     assert bot.product_name(title) == expected
@@ -275,12 +279,12 @@ def test_bluesky_post(bluesky):
     assert "bluesky_pending" not in json.loads(bot.DEALS_FILE.read_text())[0]
 
 
-@pytest.mark.parametrize("title", ["Dog bed $20", "Café #ad 🐶 View Deal on Amazon toy $5", "Very long dog toy 🐾 " * 30])
+@pytest.mark.parametrize("title", ["Dog bed $20", "Café #ad 🐶 See today's price on Amazon toy $5", "Very long dog toy 🐾 " * 30])
 def test_bluesky_text(title):
     record = bot.bluesky_record(deal(title=title))
     raw = record["text"].encode()
     marked = [raw[f["index"]["byteStart"]:f["index"]["byteEnd"]].decode() for f in record["facets"]]
-    assert marked == ["View Deal on Amazon", "#ad"]
+    assert marked == [bot.DEAL_BUTTON, "#ad"]
     assert len(record["text"]) <= 300 and record["text"].endswith(f"#ad {bot.DISCLOSURE}")
 
 
@@ -426,7 +430,7 @@ def test_bluesky_roundup_text(title):
     marked = [raw[f["index"]["byteStart"]:f["index"]["byteEnd"]].decode() for f in record["facets"]]
     assert len(marked) == 6 and marked[-1] == "#ad" and all(m in record["text"] for m in marked)
     assert len(record["text"]) <= 300 and record["text"].endswith(bot.DISCLOSURE)
-    assert record["text"].count("$20") == 5
+    assert "$" not in record["text"]
 
 
 def test_telegram_roundup_escapes_and_fits():
@@ -506,3 +510,18 @@ def test_guide_post_text(guide):
     assert "…" not in record["text"] or guide["file"] == "guide-x.html"
     text = bot.telegram_guide(guide)
     assert bot.DISCLOSURE in text and "<i>" not in text
+
+
+@pytest.mark.parametrize("title", [
+    "Dog bed $20", "Extra $5 off cat food on orders $35+", "[S&S, AC] $2.95: Dog Chew Toy", "from $12 dog coats",
+    "Cat Socks $2.99 + Free Shipping w/ Prime or on $35+", "$8.54 or $8.09 | Dog Treats, 12 Count", "Dog toy up to 40% off",
+])
+def test_no_prices_are_shown(title):
+    deals = [deal(f"B{n:09d}", title) for n in range(5)]
+    bot.write_site(deals)
+    bot.write_pinterest_feed(deals)
+    record, roundup = bot.bluesky_record(deals[0]), bot.bluesky_roundup(deals)
+    shown = [bot.SITE_FILE.read_text().partition("<body>")[2], bot.FEED_FILE.read_text(), bot.telegram_message(deals[0]),
+             bot.telegram_roundup(deals), json.dumps(record), json.dumps(roundup)]
+    for text in shown:
+        assert not re.search(r"\$\d|\d% off", text)
