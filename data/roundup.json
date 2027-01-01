@@ -1,17 +1,22 @@
 {
-  "date": "2026-12-31",
+  "date": "2027-01-01",
   "picks": [
-    "B0FJ2DN2D8",
-    "B0F1V9LJCX",
-    "B0GMVYN66D",
-    "B0GQSXZ7NT",
-    "B0CLPXLLBT"
+    "B0DMW8HJWL",
+    "B0HFHR6JL3",
+    "B0FRXLG9LT",
+    "B0H6B7M53D",
+    "B0CFFDPLF3"
   ],
   "sent": [
     "Telegram",
     "Bluesky"
   ],
   "used": [
+    "B0DMW8HJWL",
+    "B0HFHR6JL3",
+    "B0FRXLG9LT",
+    "B0H6B7M53D",
+    "B0CFFDPLF3",
     "B0FJ2DN2D8",
     "B0F1V9LJCX",
     "B0GMVYN66D",
